@@ -17,5 +17,16 @@ services:
       timeout: 3s
       retries: 10
 
+  app:
+    build: .
+    container_name: book_agg_app
+    environment:
+      DB_URL: postgresql://book:book_pass@db:5432/book_aggregator
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+
 volumes:
   pgdata:

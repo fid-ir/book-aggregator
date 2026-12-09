@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+{% block title %}{{ product.canonical_title }}{% endblock %}
+{% block content %}
+
+<nav aria-label="breadcrumb" class="mb-3">
+    <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a href="/">Главная</a></li>
+        <li class="breadcrumb-item active">Товар #{{ product.id }}</li>
+    </ol>
+</nav>
+
+<div class="row g-4">
+    <div class="col-md-4">
+        {% if product.image_url %}
+            <img src="{{ product.image_url }}" class="img-fluid rounded shadow-sm"
+                 alt="{{ product.canonical_title }}">
+        {% endif %}
+    </div>
+    <div class="col-md-8">
+        <h1 class="h3">{{ product.canonical_title }}</h1>
+
+        {% if product.authors %}
+        <p class="text-muted mb-2">
+            {% for a in product.authors %}
+                <span class="me-2">{{ a }}</span>
+            {% endfor %}
+        </p>
+        {% endif %}
+
+        <table class="table table-sm table-borderless w-auto">
+            {% if product.publisher %}<tr><th class="pe-4">Издательство</th><td>{{ product.publisher }}</td></tr>{% endif %}
+            {% if product.year %}<tr><th>Год</th><td>{{ product.year }}</td></tr>{% endif %}
+            {% if product.isbn13 %}<tr><th>ISBN</th><td><code>{{ product.isbn13 }}</code></td></tr>{% endif %}
+            {% if product.pages %}<tr><th>Страниц</th><td>{{ product.pages }}</td></tr>{% endif %}
+            {% if product.binding %}<tr><th>Переплёт</th><td>{{ product.binding }}</td></tr>{% endif %}
+            {% if product.category %}<tr><th>Категория</th><td>{{ product.category }}</td></tr>{% endif %}
+            {% if product.language %}<tr><th>Язык</th><td>{{ product.language }}</td></tr>{% endif %}
+            {% if product.age_restriction %}<tr><th>Возраст</th><td>{{ product.age_restriction }}</td></tr>{% endif %}
+        </table>
+
+        {% if product.description %}
+        <details class="mt-3">
+            <summary class="fw-semibold">Описание</summary>
+            <p class="mt-2 text-muted">{{ product.description }}</p>
+        </details>
+        {% endif %}
+    </div>
+</div>
+
+<h2 class="h4 mt-5 mb-3">Предложения магазинов ({{ product.offers|length }})</h2>
+<div class="list-group mb-4">
+    {% for o in product.offers %}
+    <div class="list-group-item d-flex justify-content-between align-items-center">
+        <div>
+            <span class="badge
+                {% if o.source == 'chitai_gorod' %}bg-primary
+                {% elif o.source == 'labirint' %}bg-success
+                {% else %}bg-warning text-dark{% endif %}">
+                {{ {'chitai_gorod':'Читай-город','labirint':'Лабиринт','book24':'Book24'}[o.source] }}
+            </span>
+            <span class="ms-2">{{ o.title }}</span>
+        </div>
+        <div class="text-end">
+            {% if o.price %}
+                <span class="fs-5 fw-bold text-primary">{{ '%.0f' % o.price }} ₽</span>
+                {% if o.old_price %}
+                    <small class="text-muted text-decoration-line-through ms-2">
+                        {{ '%.0f' % o.old_price }} ₽
+                    </small>
+                {% endif %}
+            {% else %}
+                <span class="text-muted">цена не указана</span>
+            {% endif %}
+            <a href="{{ o.url }}" target="_blank" rel="noopener"
+               class="btn btn-sm btn-outline-primary ms-3">Открыть →</a>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+
+{% if product.attributes %}
+<h2 class="h4 mt-4 mb-3">Дополнительные характеристики</h2>
+<div class="row row-cols-1 row-cols-md-2 g-2">
+    {% for at in product.attributes %}
+    <div class="col">
+        <div class="border rounded p-2 small">
+            <span class="text-muted">{{ at.name }}:</span>
+            <strong>{{ at.value }}</strong>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% endif %}
+
+{% endblock %}

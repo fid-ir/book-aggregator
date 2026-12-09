@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Книжный агрегатор{% endblock %}
+{% block content %}
+<div class="text-center my-5">
+    <h1 class="display-5">Книги с трёх магазинов в одном месте</h1>
+    <p class="lead text-muted">
+        Читай-город · Лабиринт · Book24 — единый поиск и сравнение цен
+    </p>
+</div>
+
+<h2 class="h4 mb-3">Популярные книги с несколькими предложениями</h2>
+<div class="row g-3">
+    {% for p in featured %}
+    <div class="col-6 col-md-3">
+        <a class="card h-100 text-decoration-none text-dark book-card"
+           href="/product/{{ p.id }}">
+            {% if p.image_url %}
+                <img src="{{ p.image_url }}" class="card-img-top book-cover"
+                     alt="{{ p.canonical_title }}" loading="lazy">
+            {% else %}
+                <div class="book-cover bg-secondary-subtle d-flex align-items-center justify-content-center">
+                    <span class="text-muted small">без обложки</span>
+                </div>
+            {% endif %}
+            <div class="card-body p-2">
+                <div class="small fw-semibold book-title">{{ p.canonical_title }}</div>
+                <div class="d-flex justify-content-between align-items-center mt-2">
+                    <span class="fw-bold text-primary">
+                        {% if p.min_price %}от {{ '%.0f' % p.min_price }} ₽{% else %}—{% endif %}
+                    </span>
+                    <span class="badge bg-info-subtle text-info-emphasis">
+                        {{ p.sites_count }} сайт{{ 'а' if p.sites_count < 5 else 'ов' }}
+                    </span>
+                </div>
+            </div>
+        </a>
+    </div>
+    {% endfor %}
+</div>
+{% endblock %}

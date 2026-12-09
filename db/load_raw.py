@@ -6,6 +6,9 @@ from pathlib import Path
 import psycopg
 from psycopg.types.json import Jsonb
 
+import os
+DB_URL = os.getenv("DB_URL", "postgresql://book:book_pass@localhost:5432/book_aggregator")
+
 DB_URL = "postgresql://book:book_pass@localhost:5432/book_aggregator"
 RAW_DIR = Path("data/raw")
 

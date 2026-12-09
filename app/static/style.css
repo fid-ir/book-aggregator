@@ -1,0 +1,41 @@
+body {
+    background: #f8f9fa;
+    font-family: -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+.book-card, .book-row {
+    transition: transform .12s ease, box-shadow .12s ease;
+}
+
+.book-card:hover, .book-row:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, .08);
+}
+
+.book-cover {
+    width: 100%;
+    height: 260px;
+    object-fit: contain;
+    background: #fff;
+    padding: 8px;
+}
+
+.book-cover-sm {
+    width: 80px;
+    height: 110px;
+    object-fit: contain;
+    background: #fff;
+    padding: 4px;
+}
+
+.book-title {
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    min-height: 3em;
+}
+
+.list-group-item {
+    background: #fff;
+}

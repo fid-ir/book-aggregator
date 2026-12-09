@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}Поиск: {{ q }}{% endblock %}
+{% block content %}
+
+{% if q %}
+<p class="text-muted">
+    Найдено <strong>{{ total }}</strong>
+    {% if total % 10 == 1 and total % 100 != 11 %}товар{% elif total % 10 in [2,3,4] and total % 100 not in [12,13,14] %}товара{% else %}товаров{% endif %}
+    по запросу «{{ q }}»
+</p>
+
+{% if results %}
+<div class="row g-3">
+    {% for p in results %}
+    <div class="col-12">
+        <a class="card book-row text-decoration-none text-dark"
+           href="/product/{{ p.id }}">
+            <div class="row g-0 align-items-center">
+                <div class="col-auto p-2">
+                    {% if p.image_url %}
+                        <img src="{{ p.image_url }}" class="book-cover-sm"
+                             alt="{{ p.canonical_title }}" loading="lazy">
+                    {% endif %}
+                </div>
+                <div class="col p-3">
+                    <h5 class="mb-1">{{ p.canonical_title }}</h5>
+                    <div class="text-muted small">
+                        {% if p.publisher %}{{ p.publisher }}{% endif %}
+                        {% if p.year %}, {{ p.year }}{% endif %}
+                        {% if p.isbn13 %} · ISBN {{ p.isbn13 }}{% endif %}
+                    </div>
+                    <div class="mt-2">
+                        {% if p.min_price %}
+                            <span class="fs-5 fw-bold text-primary">
+                                от {{ '%.0f' % p.min_price }} ₽
+                            </span>
+                        {% endif %}
+                        <span class="ms-3 text-muted small">
+                            {{ p.offers_count }} предложени{{ 'е' if p.offers_count == 1 else 'я' }}
+                            с {{ p.sites_count }} сайт{{ 'а' if p.sites_count < 5 else 'ов' }}
+                        </span>
+                    </div>
+                </div>
+            </div>
+        </a>
+    </div>
+    {% endfor %}
+</div>
+
+{% if pages > 1 %}
+<nav class="mt-4">
+    <ul class="pagination justify-content-center">
+        {% for n in range(1, pages + 1) %}
+        <li class="page-item {{ 'active' if n == page }}">
+            <a class="page-link" href="/search?q={{ q|urlencode }}&page={{ n }}">{{ n }}</a>
+        </li>
+        {% endfor %}
+    </ul>
+</nav>
+{% endif %}
+
+{% else %}
+<div class="alert alert-secondary">Ничего не найдено. Попробуйте другой запрос.</div>
+{% endif %}
+
+{% else %}
+<div class="alert alert-info">Введите название книги или автора в строке поиска выше.</div>
+{% endif %}
+
+{% endblock %}

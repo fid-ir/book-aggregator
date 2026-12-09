@@ -3,12 +3,15 @@
 
 Дедупликация:
 1. Точное совпадение по ISBN-13 (основной критерий для книг).
-2. Для записей без ISBN — fuzzy match по (title, authors) через rapidfuzz.
+2. Для записей без валидного ISBN — fuzzy match по (title, authors) через rapidfuzz.
 """
 import re
 import sys
 import time
 from collections import Counter, defaultdict
+
+import os
+DB_URL = os.getenv("DB_URL", "postgresql://book:book_pass@localhost:5432/book_aggregator")
 
 import psycopg
 from rapidfuzz import fuzz
@@ -17,12 +20,59 @@ DB_URL = "postgresql://book:book_pass@localhost:5432/book_aggregator"
 FUZZY_THRESHOLD = 90
 SOURCE_PRIORITY = {"chitai_gorod": 0, "book24": 1, "labirint": 2}
 
-# атрибуты, дублирующие поля products — не сохраняем в attributes
 REDUNDANT_ATTRS = {
     "isbn", "id товара", "автор", "издательство", "жанр", "раздел",
     "возрастное ограничение", "переплёт", "переплет",
     "кол-во стр.", "количество страниц", "страниц", "страницы", "язык",
 }
+
+
+# ---------- ISBN ----------
+
+def isbn13_valid(isbn13):
+    """Проверка контрольной цифры ISBN-13."""
+    if len(isbn13) != 13 or not isbn13.isdigit():
+        return False
+    total = sum(int(c) * (1 if i % 2 == 0 else 3) for i, c in enumerate(isbn13))
+    return total % 10 == 0
+
+
+def normalize_isbn(s):
+    """ISBN-10 -> ISBN-13; из склеенных ISBN берём первый валидный 978/979.
+
+    Возвращает только валидные 13 цифр, иначе None.
+    """
+    if not s:
+        return None
+    d = re.sub(r"[^0-9Xx]", "", str(s)).upper()
+    if not d:
+        return None
+
+    # ISBN-10 -> ISBN-13
+    if len(d) == 10 and d[:9].isdigit():
+        base = "978" + d[:9]
+        total = sum(int(c) * (1 if i % 2 == 0 else 3) for i, c in enumerate(base))
+        candidate = base + str((10 - total % 10) % 10)
+        if isbn13_valid(candidate):
+            return candidate
+
+    # Ровно 13 и валиден
+    if len(d) == 13 and isbn13_valid(d):
+        return d
+
+    # Склейка ISBN: ищем первый валидный с префиксом 978/979
+    for i in range(len(d) - 12):
+        w = d[i:i + 13]
+        if w[:3] in ("978", "979") and isbn13_valid(w):
+            return w
+
+    # Fallback: любой валидный EAN-13 (например, 460-префикс)
+    for i in range(len(d) - 12):
+        w = d[i:i + 13]
+        if isbn13_valid(w):
+            return w
+
+    return None
 
 
 # ---------- нормализация ----------
@@ -31,7 +81,7 @@ def norm_title(s):
     if not s:
         return ""
     s = s.lower()
-    s = re.sub(r"[\(\[].*?[\)\]]", " ", s)  # убираем (с мерчем), [подарочное]
+    s = re.sub(r"[\(\[].*?[\)\]]", " ", s)
     s = re.sub(r"[^\w\s]", " ", s)
     return re.sub(r"\s+", " ", s).strip()
 
@@ -45,11 +95,9 @@ def norm_author(s):
 
 
 def split_authors(raw):
-    """Разбивает склеенные имена авторов (Book24 склеивает антологии через запятую)."""
     if not raw:
         return []
     s = raw.strip()
-    # склейка: >1 запятая ИЛИ строка очень длинная
     if s.count(",") >= 2 or len(s) > 80:
         parts = [p.strip() for p in s.split(",")]
         return [p for p in parts if p]
@@ -57,16 +105,13 @@ def split_authors(raw):
 
 
 def is_valid_author(name):
-    """Отсеиваем только явный мусор. Длинные имена — валидны."""
     if not name:
         return False
     s = name.strip()
     if not s or len(s) < 2 or len(s) > 250:
         return False
-    # `;` и `&` — точно склейка, а не одиночный автор
     if re.search(r"[;&]", s):
         return False
-    # слишком много слов — вряд ли это одно имя
     if len(re.findall(r"[A-Za-zА-Яа-яЁё]{2,}", s)) > 10:
         return False
     return True
@@ -145,7 +190,7 @@ def insert_offers(cur, product_id, records):
 
 
 def _upsert_author(cur, name):
-    name = name[:500]  # защита от переполнения
+    name = name[:500]
     cur.execute("INSERT INTO authors (name) VALUES (%s) ON CONFLICT (name) DO NOTHING", (name,))
     cur.execute("SELECT id FROM authors WHERE name = %s", (name,))
     return cur.fetchone()[0]
@@ -189,7 +234,6 @@ def insert_attributes(cur, product_id, records):
 
 
 def merge_extra(cur, product_id, record):
-    """Добавляет авторов/атрибуты из нового offer к уже существующему product."""
     for raw in record.get("authors") or []:
         for a in split_authors(raw):
             if not is_valid_author(a):
@@ -267,6 +311,10 @@ def main():
             records = [row[0] for row in cur.fetchall()]
         print(f"  {len(records)} raw records")
 
+        # нормализуем ISBN на лету
+        for r in records:
+            r["isbn"] = normalize_isbn(r.get("isbn"))
+
         groups = defaultdict(list)
         no_isbn = []
         for r in records:
@@ -274,14 +322,13 @@ def main():
                 groups[r["isbn"]].append(r)
             else:
                 no_isbn.append(r)
-        print(f"  ISBN groups: {len(groups)}, without ISBN: {len(no_isbn)}")
+        print(f"  ISBN groups: {len(groups)}, without valid ISBN: {len(no_isbn)}")
 
-        existing = {}  # product_id -> (norm_title, norm_authors)
+        existing = {}
         stats = {"products": 0, "offers": 0, "fuzzy_matched": 0, "fuzzy_new": 0}
         t0 = time.time()
 
         with conn.cursor() as cur:
-            # 1) ISBN groups -> products + offers + authors + attributes
             for i, (isbn, recs) in enumerate(groups.items(), 1):
                 pid = insert_product(cur, recs)
                 insert_offers(cur, pid, recs)
@@ -295,7 +342,6 @@ def main():
                           f"offers={stats['offers']} elapsed={time.time()-t0:.0f}s")
             conn.commit()
 
-            # 2) no-ISBN: fuzzy -> merge, else new product
             fuzzy_details = []
             for rec in no_isbn:
                 m = fuzzy_match(rec, existing)
@@ -317,7 +363,7 @@ def main():
             conn.commit()
 
             print(f"\nFuzzy matched records ({len(fuzzy_details)}):")
-            for score, title, pid in sorted(fuzzy_details, reverse=True):
+            for score, title, pid in sorted(fuzzy_details, reverse=True)[:30]:
                 print(f"  {score:5.1f}  product#{pid}  {title!r}")
 
         print("\n=== ИТОГО ===")

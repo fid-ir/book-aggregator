@@ -74,11 +74,7 @@ python db/dedup.py
 
 ## Схема БД
 
-```
-products ─┬─< offers          (1:N)   предложения с сайтов
-          ├─< attributes      (1:N)   характеристики
-          └─< book_authors >── authors  (M:N)
-```
+![db diagram](db/db_diagram.png)
 
 Основные таблицы:
 
@@ -87,6 +83,16 @@ products ─┬─< offers          (1:N)   предложения с сайто
 - **authors** / **book_authors** — авторы и M:N-связь с позицией
 - **attributes** — доп. характеристики (`Серия`, `Переводчик`, `Вес`, ...)
 - **raw_offers** — staging, 1:1 с JSONL, для отладки и перезапуска ETL
+
+## Восстановление из дампа
+
+Если не хочется парсить заново:
+
+```bash
+docker compose up -d db
+cat db/dump.sql | docker compose exec -T db psql -U book -d book_aggregator
+docker compose up -d app
+```
 
 ## Дедупликация
 
@@ -114,14 +120,14 @@ products ─┬─< offers          (1:N)   предложения с сайто
 
 ## API
 
-| Endpoint                               | Описание                           |
-| -------------------------------------- | ---------------------------------- |
-| `GET /`                                | главная с популярными книгами      |
-| `GET /search?q=...`                    | HTML-поиск (по названию + авторам) |
-| `GET /product/{id}`                    | HTML-карточка с офферами           |
-| `GET /api/search?q=...&limit=&offset=` | JSON-поиск                         |
-| `GET /api/product/{id}`                | JSON-карточка                      |
-| `GET /health`                          | healthcheck                        |
+| Endpoint | Описание |
+|---|---|
+| `GET /` | главная с популярными книгами |
+| `GET /search?q=...` | HTML-поиск (по названию + авторам) |
+| `GET /product/{id}` | HTML-карточка с офферами |
+| `GET /api/search?q=...&limit=&offset=` | JSON-поиск |
+| `GET /api/product/{id}` | JSON-карточка |
+| `GET /health` | healthcheck |
 
 Поиск работает по FTS (русский словарь) + ILIKE, ранжирование —
 по `ts_rank + similarity`.
@@ -153,15 +159,6 @@ products ─┬─< offers          (1:N)   предложения с сайто
 - На разных сайтах одно и то же произведение может иметь **разные ISBN**
   (разные издания/переплёты) — такие записи не склеиваются, что
   осознанно: цель — не потерять легитимные различия.
-
-## Восстановление из дампа
-
-Если не хочется парсить заново:
-
-```bash
-docker compose up -d db
-cat db/dump.sql | docker compose exec -T db psql -U book -d book_aggregator
-docker compose up -d app
 
 ## Лицензия
 
